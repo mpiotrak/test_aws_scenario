@@ -1,0 +1,65 @@
+# Single source of truth for the gate — same hooks run locally and in CI (no drift).
+# Setup: `make setup`. Fast formatters run on commit; heavier checks run on push.
+minimum_pre_commit_version: "3.5.0"
+default_install_hook_types: [pre-commit, pre-push]
+
+repos:
+  - repo: https://github.com/antonbabenko/pre-commit-terraform
+    rev: v1.92.0
+    hooks:
+      # Fast — every commit
+      - id: terraform_fmt
+        stages: [pre-commit]
+      - id: terragrunt_hclfmt
+        stages: [pre-commit]
+      - id: packer_fmt
+        stages: [pre-commit]
+      # Heavier — before push
+      - id: terraform_validate
+        args: [--tf-init-args=-backend=false]
+        stages: [pre-push]
+      - id: terraform_tflint
+        args: [--args=--config=__GIT_WORKING_DIR__/.tflint.hcl]
+        stages: [pre-push]
+
+  - repo: https://github.com/bridgecrewio/checkov
+    rev: 3.2.257
+    hooks:
+      - id: checkov
+        args: ["-d", "modules", "--quiet", "--compact"]
+        pass_filenames: false
+        stages: [pre-push]
+
+  - repo: https://github.com/ansible/ansible-lint
+    rev: v24.7.0
+    hooks:
+      - id: ansible-lint
+        files: ^ansible/
+        stages: [pre-push]
+
+  - repo: local
+    hooks:
+      # Validate the Packer templates offline (init downloads plugins, then validate
+      # runs without touching AWS). Local hook so it can init first.
+      - id: packer-validate
+        name: packer validate
+        entry: bash -c 'packer init packer/ >/dev/null && packer validate packer/'
+        language: system
+        files: \.pkr\.hcl$
+        pass_filenames: false
+        stages: [pre-push]
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: trailing-whitespace
+        stages: [pre-commit]
+      - id: end-of-file-fixer
+        stages: [pre-commit]
+      - id: check-merge-conflict
+        stages: [pre-commit]
+      - id: detect-private-key
+        stages: [pre-commit]
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+        stages: [pre-commit]

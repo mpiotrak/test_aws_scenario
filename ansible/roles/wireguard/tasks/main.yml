@@ -1,0 +1,57 @@
+---
+- name: Install WireGuard tooling
+  ansible.builtin.dnf:
+    name:
+      - wireguard-tools
+      - iptables
+    state: present
+
+- name: Enable IPv4 forwarding (VPN gateway)
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: "1"
+    sysctl_set: true
+    state: present
+    reload: true
+    sysctl_file: /etc/sysctl.d/91-wireguard.conf
+
+- name: Create WireGuard config directory
+  ansible.builtin.file:
+    path: "{{ wireguard_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Install first-boot bootstrap script (per-instance key generation)
+  ansible.builtin.template:
+    src: wg-bootstrap.sh.j2
+    dest: /usr/local/sbin/wg-bootstrap.sh
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Install bootstrap systemd unit
+  ansible.builtin.template:
+    src: wg-bootstrap.service.j2
+    dest: /etc/systemd/system/wg-bootstrap.service
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Enable bootstrap unit (generates keys + config on first boot)
+  ansible.builtin.systemd:
+    name: wg-bootstrap.service
+    enabled: true
+    daemon_reload: true
+
+- name: Enable WireGuard tunnel at boot (always, so it starts on real launch)
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ wireguard_interface }}"
+    enabled: true
+
+- name: Start WireGuard tunnel now (skipped in container recipe checks)
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ wireguard_interface }}"
+    state: started
+  when: wireguard_start_service | bool

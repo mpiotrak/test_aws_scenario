@@ -1,0 +1,4 @@
+---
+profile: production
+skip_list:
+  - var-naming[no-role-prefix]  # defaults are intentionally short & documented

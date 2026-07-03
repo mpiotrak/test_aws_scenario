@@ -1,0 +1,12 @@
+---
+# nodejs20 is provided by the Amazon Linux 2023 default repositories.
+nodejs_package: nodejs20
+nodejs_app_user: nodeapp
+nodejs_app_dir: /opt/app
+nodejs_app_port: 3000
+nodejs_health_path: "/healthz"
+# Real DB creds are injected at launch by user_data into /etc/app/app.env
+# (pulled from Secrets Manager). This placeholder keeps the service startable.
+nodejs_env_defaults:
+  NODE_ENV: production
+  PORT: "3000"

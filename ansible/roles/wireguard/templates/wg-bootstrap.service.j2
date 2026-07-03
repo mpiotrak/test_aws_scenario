@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+[Unit]
+Description=WireGuard first-boot bootstrap (keys + config)
+Before=wg-quick@{{ wireguard_interface }}.service
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=!{{ wireguard_dir }}/{{ wireguard_interface }}.conf
+
+[Service]
+Type=oneshot
+RemainAfterExit=true
+ExecStart=/usr/local/sbin/wg-bootstrap.sh
+
+[Install]
+WantedBy=multi-user.target

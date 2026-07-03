@@ -1,0 +1,77 @@
+name: packer-ami
+
+# Builds golden AMIs when the Ansible roles or Packer templates change.
+# Validates the recipe offline first, then (on main) builds the real AMIs and
+# publishes their IDs to SSM Parameter Store for Terraform to consume.
+on:
+  pull_request:
+    paths:
+      - "ansible/**"
+      - "packer/**"
+  push:
+    branches: [main]
+    paths:
+      - "ansible/**"
+      - "packer/**"
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: "eu-central-1"
+
+jobs:
+  validate:
+    name: ansible-lint + packer validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "ansible>=9" ansible-lint
+      - name: ansible-lint
+        working-directory: ansible
+        run: ansible-lint
+      - uses: hashicorp/setup-packer@v3
+      - name: packer init + validate
+        run: |
+          packer init packer/
+          packer validate packer/
+
+  build:
+    name: build AMIs
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "ansible>=9"
+      - uses: hashicorp/setup-packer@v3
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Build AMIs (amazon-ebs only)
+        run: |
+          packer init packer/
+          packer build -only='amazon-ebs.*' packer/
+
+      # The templates write a manifest.json post-build (see packer/). Publish each
+      # AMI ID to SSM so Terraform can read it via data.aws_ssm_parameter.
+      - name: Publish AMI IDs to SSM
+        run: |
+          for row in $(jq -rc '.builds[] | {name:.name, id:(.artifact_id|split(":")[1])} | @base64' manifest.json); do
+            entry="$(echo "$row" | base64 -d)"
+            role="$(echo "$entry" | jq -r '.name')"
+            ami="$(echo "$entry" | jq -r '.id')"
+            aws ssm put-parameter --overwrite --type String \
+              --name "/test-aws-scenario/ami/${role}" --value "$ami"
+            echo "published /test-aws-scenario/ami/${role} = ${ami}"
+          done

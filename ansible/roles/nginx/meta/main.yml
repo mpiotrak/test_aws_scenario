@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  role_name: nginx
+  author: test_aws_scenario
+  description: Installs and hardens nginx as a reverse proxy to the app tier.
+  license: MIT
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Amazon
+      versions:
+        - "2023"
+dependencies: []

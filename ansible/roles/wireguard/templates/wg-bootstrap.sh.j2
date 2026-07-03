@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# First-boot bootstrap: generate a per-instance server keypair (if missing) and
+# render wg0.conf. Peer (client) configs are appended out-of-band from SSM
+# Parameter Store by the operator (see docs/runbook.md). Idempotent.
+set -euo pipefail
+
+WG_DIR="{{ wireguard_dir }}"
+IFACE="{{ wireguard_interface }}"
+CONF="${WG_DIR}/${IFACE}.conf"
+PRIV="${WG_DIR}/server_private.key"
+PUB="${WG_DIR}/server_public.key"
+
+umask 077
+
+if [[ ! -f "${PRIV}" ]]; then
+    wg genkey | tee "${PRIV}" | wg pubkey > "${PUB}"
+fi
+
+if [[ ! -f "${CONF}" ]]; then
+    cat > "${CONF}" <<EOF
+[Interface]
+Address = {{ wireguard_address }}
+ListenPort = {{ wireguard_listen_port }}
+PrivateKey = $(cat "${PRIV}")
+PostUp   = iptables -t nat -A POSTROUTING -o {{ wireguard_egress_interface }} -j MASQUERADE
+PostDown = iptables -t nat -D POSTROUTING -o {{ wireguard_egress_interface }} -j MASQUERADE
+
+# Peers are appended below from SSM (SecureString) during onboarding.
+EOF
+    chmod 600 "${CONF}"
+fi
+
+# Publish the server public key to SSM so clients can be configured.
+if command -v aws >/dev/null 2>&1 && [[ -n "${WG_SSM_PUBKEY_PARAM:-}" ]]; then
+    aws ssm put-parameter --overwrite --type String \
+        --name "${WG_SSM_PUBKEY_PARAM}" \
+        --value "$(cat "${PUB}")" || true
+fi

@@ -1,0 +1,6 @@
+# {{ ansible_managed }}
+# Placeholder upstream baked into the golden AMI. cloud-init user_data replaces
+# this file at launch with the real internal-ALB DNS name, then reloads nginx.
+upstream app_backend {
+    server {{ nginx_default_upstream_host }}:{{ nginx_upstream_port }};
+}

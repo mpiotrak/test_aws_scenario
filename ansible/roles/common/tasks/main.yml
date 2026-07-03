@@ -1,0 +1,85 @@
+---
+- name: Ensure system packages are current (security baseline)
+  ansible.builtin.dnf:
+    name: "*"
+    state: latest
+    security: true
+    update_only: true
+  register: common_pkg_update
+  retries: 3
+  delay: 10
+  until: common_pkg_update is succeeded
+
+- name: Install baseline packages
+  ansible.builtin.dnf:
+    name: "{{ common_base_packages }}"
+    state: present
+
+- name: Configure unattended security updates (dnf-automatic)
+  ansible.builtin.copy:
+    dest: /etc/dnf/automatic.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [commands]
+      upgrade_type = security
+      apply_updates = {{ 'yes' if common_auto_updates_enabled else 'no' }}
+      [emitters]
+      emit_via = stdio
+  notify: Restart dnf-automatic timer
+
+- name: Enable dnf-automatic timer
+  ansible.builtin.systemd:
+    name: dnf-automatic.timer
+    enabled: true
+    state: started
+
+- name: Ensure time sync (chrony) is enabled
+  ansible.builtin.systemd:
+    name: chronyd
+    enabled: true
+    state: started
+
+- name: Ensure SSM agent is enabled (access path — no SSH ingress)
+  ansible.builtin.systemd:
+    name: amazon-ssm-agent
+    enabled: true
+    state: started
+  failed_when: false
+
+- name: Apply kernel sysctl hardening
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_set: true
+    state: present
+    reload: true
+    sysctl_file: /etc/sysctl.d/90-hardening.conf
+  loop: "{{ common_sysctl | dict2items }}"
+
+- name: Harden sshd configuration
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/50-hardening.conf
+    owner: root
+    group: root
+    mode: "0600"
+    content: |
+      # Managed by Ansible (common role)
+      PermitRootLogin no
+      PasswordAuthentication no
+      ChallengeResponseAuthentication no
+      X11Forwarding no
+      MaxAuthTries 3
+      ClientAliveInterval 300
+      ClientAliveCountMax 2
+  when: common_harden_sshd | bool
+  notify: Restart sshd
+
+- name: Remove world-writable permissions from sensitive files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    mode: "0600"
+  loop:
+    - /etc/ssh/sshd_config
+  failed_when: false

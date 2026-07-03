@@ -1,0 +1,55 @@
+name: lint
+
+# Backstop: re-runs the pre-commit hooks (the same gate developers run locally)
+# so nothing merges if the local hooks were bypassed. See design-decisions.md D10.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  TERRAFORM_VERSION: "1.10.5"
+  TERRAGRUNT_VERSION: "v0.55.1"
+
+jobs:
+  gate:
+    name: pre-commit (fmt / validate / tflint / checkov / ansible-lint / packer)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Tools the hooks shell out to. checkov/ansible-lint are managed by
+      # pre-commit itself (isolated envs), so they need no separate install.
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: latest
+      - uses: hashicorp/setup-packer@v3
+      - name: Install Terragrunt
+        run: |
+          curl -sSLo /usr/local/bin/terragrunt \
+            "https://github.com/gruntwork-io/terragrunt/releases/download/${TERRAGRUNT_VERSION}/terragrunt_linux_amd64"
+          chmod +x /usr/local/bin/terragrunt
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Cache the pre-commit hook environments so CI does not rebuild them each run.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+
+      - run: pip install pre-commit
+
+      - name: Run the gate (all hooks, all files)
+        run: |
+          pre-commit run --all-files --show-diff-on-failure
+          pre-commit run --all-files --hook-stage pre-push --show-diff-on-failure

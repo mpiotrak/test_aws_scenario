@@ -1,0 +1,8 @@
+---
+# Golden AMI: Node.js application server. Applied by packer/node.pkr.hcl.
+- name: Build Node.js app tier image
+  hosts: all
+  become: true
+  roles:
+    - role: common
+    - role: nodejs

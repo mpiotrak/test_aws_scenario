@@ -1,0 +1,24 @@
+---
+# Baseline packages present on every image.
+common_base_packages:
+  - dnf-automatic
+  - chrony
+  - amazon-cloudwatch-agent
+
+# Enable unattended security patching.
+common_auto_updates_enabled: true
+
+# Kernel sysctl hardening applied to every host.
+common_sysctl:
+  net.ipv4.conf.all.rp_filter: 1
+  net.ipv4.conf.all.accept_source_route: 0
+  net.ipv4.conf.all.accept_redirects: 0
+  net.ipv4.conf.all.send_redirects: 0
+  net.ipv4.conf.all.log_martians: 1
+  net.ipv4.icmp_echo_ignore_broadcasts: 1
+  net.ipv6.conf.all.accept_redirects: 0
+  kernel.randomize_va_space: 2
+
+# SSH is not exposed to any network (access is via SSM Session Manager),
+# but we still harden the daemon as defense-in-depth.
+common_harden_sshd: true

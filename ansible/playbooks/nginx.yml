@@ -1,0 +1,8 @@
+---
+# Golden AMI: nginx reverse proxy. Applied by packer/nginx.pkr.hcl.
+- name: Build nginx web tier image
+  hosts: all
+  become: true
+  roles:
+    - role: common
+    - role: nginx

@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  role_name: wireguard
+  author: test_aws_scenario
+  description: Installs WireGuard and bootstraps a per-instance VPN gateway config.
+  license: MIT
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Amazon
+      versions:
+        - "2023"
+dependencies: []

@@ -1,0 +1,13 @@
+---
+# Port nginx listens on (target of the public ALB).
+nginx_listen_port: 80
+
+# App port that the internal ALB forwards to (node tier).
+nginx_upstream_port: 80
+
+# Placeholder upstream baked into the image. At launch, cloud-init user_data
+# overwrites /etc/nginx/conf.d/00-upstream.conf with the real internal-ALB DNS.
+nginx_default_upstream_host: "127.0.0.1"
+
+# Health-check path exposed to the ALB target group.
+nginx_health_path: "/healthz"

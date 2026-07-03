@@ -1,0 +1,26 @@
+// {{ ansible_managed }}
+// Minimal dependency-free sample app for the lab. Real workloads would add a
+// Postgres client (e.g. `pg`) and query DATABASE_URL; here we only report whether
+// the DB config was injected, so the image builds & tests fully offline.
+'use strict';
+const http = require('http');
+const os = require('os');
+
+const PORT = process.env.PORT || {{ nodejs_app_port }};
+const hasDb = Boolean(process.env.DATABASE_URL || process.env.DB_HOST);
+
+const server = http.createServer((req, res) => {
+  if (req.url === '{{ nodejs_health_path }}') {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    return res.end('ok\n');
+  }
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({
+    service: 'app',
+    host: os.hostname(),
+    dbConfigured: hasDb,
+    env: process.env.NODE_ENV || 'unknown',
+  }) + '\n');
+});
+
+server.listen(PORT, () => console.log(`app listening on ${PORT}`));

@@ -1,0 +1,91 @@
+name: terraform
+
+# GitOps promotion:
+#   PR                              -> plan (read-only, for review)
+#   push feature/** or JIRA-**      -> deploy to dev   (validate before merge)
+#   push main                       -> deploy to staging (post-dev promotion)
+#   manual workflow_dispatch        -> deploy to prod  (requires management +
+#                                       security + project-mgmt approvals on the
+#                                       protected `prod` GitHub Environment)
+#
+# AWS auth is per-environment via GitHub OIDC. Add an Environment secret
+# AWS_ROLE_ARN to each of dev / staging / prod. No long-lived keys.
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - "feature/**"
+      - "JIRA-**"
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "deploy-prod" to confirm a production apply'
+        required: true
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+jobs:
+  plan:
+    name: plan (dev)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tg-setup
+        with:
+          aws-role-arn: ${{ secrets.AWS_ROLE_ARN }}
+      - name: terragrunt run-all plan
+        working-directory: infrastructure/dev
+        run: terragrunt run-all plan --terragrunt-non-interactive
+
+  deploy-dev:
+    name: deploy dev
+    if: >-
+      github.event_name == 'push' &&
+      (startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/JIRA-'))
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tg-setup
+        with:
+          aws-role-arn: ${{ secrets.AWS_ROLE_ARN }}
+      - name: terragrunt run-all apply
+        working-directory: infrastructure/dev
+        run: terragrunt run-all apply --terragrunt-non-interactive
+
+  deploy-staging:
+    name: deploy staging
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: staging # protect with a required reviewer in repo settings
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tg-setup
+        with:
+          aws-role-arn: ${{ secrets.AWS_ROLE_ARN }}
+      - name: terragrunt run-all apply
+        working-directory: infrastructure/staging
+        run: terragrunt run-all apply --terragrunt-non-interactive
+
+  deploy-prod:
+    name: deploy prod
+    # Manual only. The `prod` Environment must require approvals from
+    # management, security and project management (configured in repo settings).
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.confirm == 'deploy-prod'
+    runs-on: ubuntu-latest
+    environment: prod
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tg-setup
+        with:
+          aws-role-arn: ${{ secrets.AWS_ROLE_ARN }}
+      - name: terragrunt run-all apply
+        working-directory: infrastructure/prod
+        run: terragrunt run-all apply --terragrunt-non-interactive

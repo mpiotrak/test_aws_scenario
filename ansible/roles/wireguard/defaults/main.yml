@@ -1,0 +1,10 @@
+---
+wireguard_interface: wg0
+wireguard_listen_port: 51820
+# VPN tunnel network handed out to clients.
+wireguard_address: "10.8.0.1/24"
+wireguard_dir: /etc/wireguard
+# Bring the tunnel up via systemd. Disabled in container tests (no kernel module).
+wireguard_start_service: true
+# Interface used for NAT/masquerade of client traffic into the VPC.
+wireguard_egress_interface: eth0

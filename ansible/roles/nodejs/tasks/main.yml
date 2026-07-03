@@ -1,0 +1,71 @@
+---
+- name: Install Node.js runtime
+  ansible.builtin.dnf:
+    name: "{{ nodejs_package }}"
+    state: present
+
+- name: Create unprivileged application user
+  ansible.builtin.user:
+    name: "{{ nodejs_app_user }}"
+    system: true
+    shell: /sbin/nologin
+    home: "{{ nodejs_app_dir }}"
+    create_home: false
+
+- name: Create application directory
+  ansible.builtin.file:
+    path: "{{ nodejs_app_dir }}"
+    state: directory
+    owner: "{{ nodejs_app_user }}"
+    group: "{{ nodejs_app_user }}"
+    mode: "0755"
+
+- name: Deploy sample application
+  ansible.builtin.template:
+    src: server.js.j2
+    dest: "{{ nodejs_app_dir }}/server.js"
+    owner: "{{ nodejs_app_user }}"
+    group: "{{ nodejs_app_user }}"
+    mode: "0644"
+  notify: Restart app
+
+- name: Deploy package.json
+  ansible.builtin.template:
+    src: package.json.j2
+    dest: "{{ nodejs_app_dir }}/package.json"
+    owner: "{{ nodejs_app_user }}"
+    group: "{{ nodejs_app_user }}"
+    mode: "0644"
+
+- name: Create environment directory
+  ansible.builtin.file:
+    path: /etc/app
+    state: directory
+    owner: root
+    group: "{{ nodejs_app_user }}"
+    mode: "0750"
+
+- name: Seed placeholder env file (overwritten by user_data at launch)
+  ansible.builtin.template:
+    src: app.env.j2
+    dest: /etc/app/app.env
+    owner: root
+    group: "{{ nodejs_app_user }}"
+    mode: "0640"
+    force: false
+
+- name: Install systemd unit for the app
+  ansible.builtin.template:
+    src: app.service.j2
+    dest: /etc/systemd/system/app.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart app
+
+- name: Enable and start the app
+  ansible.builtin.systemd:
+    name: app
+    enabled: true
+    state: started
+    daemon_reload: true

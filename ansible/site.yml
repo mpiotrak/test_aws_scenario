@@ -1,0 +1,7 @@
+---
+# Reference entrypoint that maps host groups to roles.
+# Packer builds use the per-image playbooks in playbooks/ instead, so each
+# golden AMI only carries the roles it needs.
+- import_playbook: playbooks/nginx.yml
+- import_playbook: playbooks/nodejs.yml
+- import_playbook: playbooks/wireguard.yml

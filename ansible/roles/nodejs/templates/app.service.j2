@@ -1,0 +1,25 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Lab Node.js application
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ nodejs_app_user }}
+Group={{ nodejs_app_user }}
+WorkingDirectory={{ nodejs_app_dir }}
+EnvironmentFile=/etc/app/app.env
+ExecStart=/usr/bin/node {{ nodejs_app_dir }}/server.js
+Restart=on-failure
+RestartSec=5
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths={{ nodejs_app_dir }}
+
+[Install]
+WantedBy=multi-user.target
